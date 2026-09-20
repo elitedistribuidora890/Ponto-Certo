@@ -148,13 +148,31 @@
   .empty-state{text-align:center;padding:40px 20px;color:var(--text3);}
   .empty-state i{font-size:2.5rem;margin-bottom:10px;display:block;}
 
-  /* PRINT */
-  @media print{body>*:not(#printArea){display:none !important;}#printArea{display:block !important;}}
-  #printArea{display:none;font-family:'Courier New',monospace;font-size:14px;font-weight:700;color:#000;width:80mm;margin:0 auto;padding:4mm;-webkit-print-color-adjust:exact;print-color-adjust:exact;}
-  #printArea *{color:#000 !important;font-weight:700 !important;}
-  .print-center{text-align:center;}
-  .print-divider{border-top:2px dashed #000;margin:5px 0;}
-  .print-row{display:flex;justify-content:space-between;}
+  /* PRINT (impressora térmica 58mm) */
+  /* Se o texto sair cortado nas bordas, reduza --print-w (ex.: 46mm). Se sobrar margem, aumente (ex.: 52mm). */
+  @page { size:58mm auto; margin:0; }
+  @media print {
+    html, body { width:58mm !important; min-height:0 !important; height:auto !important; margin:0 !important; padding:0 !important; background:#fff !important; overflow:visible !important; }
+    body > *:not(#printArea) { display:none !important; }
+    #printArea { display:block !important; }
+    .no-print { display:none !important; }
+  }
+  #printArea {
+    --print-w:48mm;
+    display:none; box-sizing:border-box; font-family:'Courier New',monospace; font-size:11px; line-height:1.25; font-weight:700; color:#000; background:#fff;
+    width:var(--print-w); margin:0 auto; padding:2mm 1mm 10mm;
+    overflow-wrap:anywhere;
+    -webkit-print-color-adjust:exact; print-color-adjust:exact;
+  }
+  #printArea * { color:#000 !important; font-weight:700 !important; box-sizing:border-box; }
+  .print-center { text-align:center; }
+  .print-title { font-size:14px; text-align:center; }
+  .print-divider { border-top:1px dashed #000; margin:4px 0; }
+  .print-row { display:flex; justify-content:space-between; align-items:flex-start; gap:4px; }
+  .print-row > :first-child { flex:1; min-width:0; }
+  .print-row > :last-child { white-space:nowrap; text-align:right; }
+  .print-sub { padding-left:2mm; font-size:10px; }
+  .print-small { font-size:10px; text-align:center; margin-top:4px; }
 
   /* TOAST */
   #toastContainer{position:fixed;bottom:24px;right:24px;z-index:9999;display:flex;flex-direction:column;gap:8px;}
@@ -383,7 +401,7 @@
           <button class="btn btn-secondary" onclick="gerarRelatorio('diario')"><i class="fa fa-calendar-day"></i> Diário</button>
           <button class="btn btn-secondary" onclick="gerarRelatorio('semanal')"><i class="fa fa-calendar-week"></i> Semanal</button>
           <button class="btn btn-secondary" onclick="gerarRelatorio('mensal')"><i class="fa fa-calendar-alt"></i> Mensal</button>
-          <button class="btn btn-primary" onclick="window.print()"><i class="fa fa-print"></i> Imprimir</button>
+          <button class="btn btn-primary" onclick="imprimirRelatorio()"><i class="fa fa-print"></i> Imprimir</button>
         </div>
       </div>
       <div id="relatorioContent"></div>
@@ -1089,6 +1107,7 @@ window.toggleFunc = async (id, isAtivo) => {
 };
 
 // ── RELATÓRIOS ───────────────────────────────────────────────────
+let ultimoRelatorio = null;
 window.gerarRelatorio = (tipo) => {
   const el = document.getElementById('relatorioContent');
   const hoje = new Date();
@@ -1124,6 +1143,7 @@ window.gerarRelatorio = (tipo) => {
   const prodMap = {};
   pedFiltrados.forEach(p=>(p.itens||[]).forEach(i=>{ prodMap[i.nome]=(prodMap[i.nome]||0)+i.qty; }));
   const topProds = Object.entries(prodMap).sort((a,b)=>b[1]-a[1]).slice(0,10);
+  ultimoRelatorio = { titulo, fat, qtd, ticket, topProds };
 
   el.innerHTML = `
     <div style="background:var(--card);border:1px solid var(--border);border-radius:var(--radius);padding:24px;margin-bottom:16px">
@@ -1151,6 +1171,29 @@ window.gerarRelatorio = (tipo) => {
       ` : '<p style="color:var(--text3)">Nenhum produto vendido neste período</p>'}
     </div>
   `;
+};
+
+window.imprimirRelatorio = () => {
+  if(!ultimoRelatorio){ toast('Gere um relatório antes de imprimir','warning'); return; }
+  const r = ultimoRelatorio;
+  const brl = v => 'R$ ' + Number(v||0).toFixed(2).replace('.',',');
+  const html = `
+    <div class="print-title">PONTO CERTO</div>
+    <div class="print-center">${r.titulo}</div>
+    <div class="print-divider"></div>
+    <div class="print-row"><span>Faturamento</span><span>${brl(r.fat)}</span></div>
+    <div class="print-row"><span>Pedidos</span><span>${r.qtd}</span></div>
+    <div class="print-row"><span>Ticket médio</span><span>${brl(r.ticket)}</span></div>
+    <div class="print-divider"></div>
+    <div class="print-center">MAIS VENDIDOS</div>
+    ${r.topProds.length
+      ? r.topProds.map(([nome,qty])=>`<div class="print-row"><span>${nome}</span><span>${qty}x</span></div>`).join('')
+      : '<div class="print-center">Sem vendas no período</div>'}
+    <div class="print-divider"></div>
+    <div class="print-small">Impresso em ${new Date().toLocaleString('pt-BR')}</div>
+  `;
+  document.getElementById('printArea').innerHTML = html;
+  window.print();
 };
 
 // ── DELETE ───────────────────────────────────────────────────────
